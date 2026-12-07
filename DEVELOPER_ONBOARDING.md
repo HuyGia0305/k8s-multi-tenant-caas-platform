@@ -2,7 +2,7 @@
 
 Các lệnh được chạy tại thư mục gốc của repo. Bước tạo Secret dùng PowerShell; các bước còn lại dùng CMD hoặc PowerShell.
 
-Repo: https://github.com/HuyGia0305/cloud-project-team10-caas
+Repo: https://github.com/HuyGia0305/k8s-multi-tenant-caas-platform
 
 ## 1. Công cụ và cụm k3d
 
@@ -16,21 +16,21 @@ Xem cụm hiện có:
 
     k3d cluster list
 
-Nếu caas-team10 đã có nhưng đang dừng, chạy:
+Nếu cụm `caas-platform` đã có nhưng đang dừng, chạy:
 
-    k3d cluster start caas-team10
+    k3d cluster start caas-platform
 
-Nếu chưa có cụm, tạo 1 server và 2 agent:
+Nếu chưa có cụm, tạo cụm k3d gồm 1 server và 2 agent (hoặc dùng trực tiếp cụm single-node tích hợp sẵn trên Docker Desktop Kubernetes):
 
-    k3d cluster create caas-team10 --servers 1 --agents 2
+    k3d cluster create caas-platform --servers 1 --agents 2
 
 Chọn context của cụm và kiểm tra:
 
-    kubectl config use-context k3d-caas-team10
+    kubectl config use-context k3d-caas-platform
     kubectl get nodes
     kubectl get storageclass
 
-Ba node phải ở trạng thái Ready. PostgreSQL và stack giám sát dùng StorageClass `local-path`.
+Các node phải ở trạng thái Ready (3 node trên k3d hoặc 1 node trên Docker Desktop Kubernetes). PostgreSQL và stack giám sát dùng StorageClass `local-path` (hoặc `hostpath` mặc định trên Docker Desktop).
 
 ## 2. Namespace, giới hạn tài nguyên và tài khoản nhóm
 
@@ -79,7 +79,7 @@ Xác minh Kyverno và policy đã sẵn sàng:
     kubectl -n kyverno get pods
     kubectl get clusterpolicy tenant-image-policy
 
-Policy chỉ cho phép image có tag phiên bản hoặc digest từ `docker.io`, `ghcr.io`, `registry.k8s.io`; từ chối `latest`, registry khác và container không non-root/khai báo requests-limits/tắt privilege escalation/drop capabilities. Namespace `team-dev-a/b/c` đồng thời dùng Pod Security Admission `restricted`. Policy hiện **không xác minh chữ ký/provenance Cosign**; xem giới hạn và hướng nâng cấp trong [REPORT.md](REPORT.md).
+Policy chỉ cho phép image có tag phiên bản hoặc digest từ `docker.io`, `ghcr.io`, `registry.k8s.io`; từ chối `latest`, registry khác và container không non-root/khai báo requests-limits/tắt privilege escalation/drop capabilities. Namespace `team-dev-a/b/c` đồng thời dùng Pod Security Admission `restricted`. Policy hiện **không xác minh chữ ký/provenance Cosign**; xem giới hạn và hướng nâng cấp trong [docs/ARCHITECTURE_REPORT.md](docs/ARCHITECTURE_REPORT.md).
 
 Xem giới hạn đang áp dụng:
 
@@ -94,7 +94,7 @@ Xem giới hạn đang áp dụng:
 | Tổng CPU requests / limits | 1 / 2 cores |
 | Tổng RAM requests / limits | 1Gi / 2Gi |
 
-Mỗi container có CPU từ 50m đến 500m và RAM từ 64Mi đến 512Mi. Nếu manifest không khai báo, request mặc định là 100m/128Mi, limit mặc định là 250m/256Mi. Kiểm tra cột Used/Hard của ResourceQuota trước khi thêm Pod. Khi đổi quota, đối chiếu với CPU/RAM của cụm cùng Huy.
+Mỗi container có CPU từ 50m đến 500m và RAM từ 64Mi đến 512Mi. Nếu manifest không khai báo, request mặc định là 100m/128Mi, limit mặc định là 250m/256Mi. Kiểm tra cột Used/Hard của ResourceQuota trước khi thêm Pod. Khi điều chỉnh quota, cần đối chiếu với tổng dung lượng CPU/RAM khả dụng của cụm.
 
 ## 3. Secret PostgreSQL và Redis theo nhóm
 
@@ -155,8 +155,9 @@ Hai API viết bằng Python, có endpoint `/metrics` cho Prometheus và lấy m
 
     docker build -t ghcr.io/team10/caas-team-a-api:v1 apps/team-a
     docker build -t ghcr.io/team10/caas-team-b-api:v1 apps/team-b
-    k3d image import ghcr.io/team10/caas-team-a-api:v1 --cluster caas-team10
-    k3d image import ghcr.io/team10/caas-team-b-api:v1 --cluster caas-team10
+    # Nếu dùng k3d, import image vào cụm (bỏ qua 2 lệnh dưới nếu dùng Docker Desktop Kubernetes):
+    k3d image import ghcr.io/team10/caas-team-a-api:v1 --cluster caas-platform
+    k3d image import ghcr.io/team10/caas-team-b-api:v1 --cluster caas-platform
     kubectl apply -f manifests/apps/team-a.yaml
     kubectl apply -f manifests/apps/team-b.yaml
     kubectl -n team-dev-a rollout status deployment/team-a-api --timeout=180s
@@ -348,9 +349,10 @@ Gỡ stack nếu không còn sử dụng (dữ liệu PVC không tự bị xóa)
 
     helm uninstall monitoring --namespace monitoring
 
-## 13. Báo cáo và kiểm thử
+## 13. Tài liệu kiến trúc & Xử lý sự cố
 
-[REPORT.md](REPORT.md) mô tả câu hỏi nghiên cứu, mô hình CaaS, giới hạn multi-tenancy, cấu hình quyền/chính sách, ma trận thử nghiệm và kết quả đo workload lân cận. Chụp ảnh dashboard Grafana làm minh chứng khi nộp báo cáo.
+- [docs/ARCHITECTURE_REPORT.md](docs/ARCHITECTURE_REPORT.md): phân tích kiến trúc CaaS, ranh giới multi-tenancy, ma trận kiểm thử và benchmark noisy neighbor.
+- [docs/INCIDENT_RUNBOOK.md](docs/INCIDENT_RUNBOOK.md): sổ tay chẩn đoán và khắc phục sự cố Kyverno Admission, Zero-Trust NetworkPolicy và ResourceQuota/OOMKilled.
 
 ## 14. Khi gặp lỗi
 
@@ -360,4 +362,4 @@ Gỡ stack nếu không còn sử dụng (dữ liệu PVC không tự bị xóa)
 - Service không phân giải được: kiểm tra CoreDNS trong kube-system và policy cho phép DNS.
 - Pod không Ready: dùng kubectl describe pod và kubectl logs để xem nguyên nhân.
 
-Đưa thay đổi lên nhánh feature, commit theo từng phần và mở Pull Request để nhóm review.
+Đưa thay đổi lên nhánh feature, commit theo từng phần và mở Pull Request để CI (`.github/workflows/policy-check.yml`) tự động xác thực `kubeconform` và Kyverno trước khi merge vào `main`.

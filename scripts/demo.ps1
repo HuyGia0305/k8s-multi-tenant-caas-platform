@@ -1,7 +1,7 @@
 ﻿<#
-  demo.ps1 - Demo nen tang CaaS (Nhom 10, UTH) cho buoi bao cao.
-  Cach chay (trong thu muc repo, vi du C:\caas-project):
-    powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1            # bam Enter de sang buoc tiep (de thuyet trinh)
+  demo.ps1 - Demo nen tang Multi-Tenant Kubernetes CaaS (PERSONAL PORTFOLIO).
+  Cach chay (trong thu muc goc repo):
+    powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1            # bam Enter de sang buoc tiep
     powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Auto      # tu chay, moi buoc cach nhau 4 giay
     powershell -ExecutionPolicy Bypass -File .\scripts\demo.ps1 -Full      # cuoi demo chay them validate-platform.ps1 (31 kiem tra, ~2-3 phut)
 #>
@@ -17,11 +17,11 @@ Set-Location $repoRoot
 $script:ok = 0
 $script:bad = 0
 
-function Step([string]$title, [string]$say) {
+function Step([string]$title, [string]$desc = "") {
     Write-Host ""
     Write-Host ("=" * 78) -ForegroundColor Cyan
     Write-Host $title -ForegroundColor Cyan
-    Write-Host ("  Noi voi thay: " + $say) -ForegroundColor DarkGray
+    if ($desc) { Write-Host ("  " + $desc) -ForegroundColor DarkGray }
     Write-Host ("=" * 78) -ForegroundColor Cyan
     if ($Auto) { Start-Sleep -Seconds $Delay } else { Read-Host "  [Enter de chay]" | Out-Null }
 }
@@ -60,14 +60,26 @@ function Expect-Can([string]$name, [string]$verb, [string]$res, [string]$sa, [st
 }
 
 Clear-Host
-Write-Host "DEMO NEN TANG CaaS NHOM 10 - Quota, RBAC, NetworkPolicy, Admission, Giam sat" -ForegroundColor White
+Write-Host "DEMO NEN TANG CaaS (PERSONAL PORTFOLIO / CA NHAN) - Quota, RBAC, NetworkPolicy, Admission, Giam sat" -ForegroundColor White
+
+# Pre-flight: dam bao namespace tenant da duoc khoi tao truoc khi chay demo
+& kubectl get namespace team-dev-a 2>&1 | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "[ERROR] Khong tim thay namespace 'team-dev-a' tren cum Kubernetes hien tai." -ForegroundColor Red
+    Write-Host "Hay khoi tao cum va ap dung manifest theo huong dan trong DEVELOPER_ONBOARDING.md (hoac README.md):" -ForegroundColor Yellow
+    Write-Host "  1. kubectl apply -f namespaces/tenants.yaml" -ForegroundColor Yellow
+    Write-Host "  2. Ap dung LimitRange, ResourceQuota, NetworkPolicy, RBAC, Kyverno va workloads trong manifests/apps/" -ForegroundColor Yellow
+    Write-Host "  3. Sau khi trien khai xong, chay lai .\scripts\demo.ps1 hoac .\scripts\validate-platform.ps1" -ForegroundColor Yellow
+    exit 1
+}
 
 # ---------------- 0. Cum ----------------
-Step "BUOC 0 - Cum Kubernetes (k3d: 1 server + 2 agent)" "Toan bo chay cuc bo tren Docker, chi phi 0 dong."
+Step "BUOC 0 - Cum Kubernetes (Docker Desktop / k3d)" "Toan bo chay cuc bo tren Docker, chi phi 0 dong."
 Show "kubectl get nodes -o wide"
 Show "kubectl get ns | Select-String 'team|kyverno|monitoring'"
-$ready = (& kubectl get nodes --no-headers 2>$null | Select-String " Ready").Count
-Check "Cum co 3 node Ready" ($ready -eq 3) ("so node Ready = " + $ready)
+$ready = (& kubectl get nodes --no-headers 2>$null | Select-String "\bReady\b").Count
+Check "Cum co it nhat 1 node Ready" ($ready -ge 1) ("so node Ready = " + $ready)
 
 # ---------------- 1. Tai nguyen ----------------
 Step "BUOC 1 - Quota va LimitRange cho tung nhom" "Moi nhom toi da 1 CPU/1Gi requests, 2 CPU/2Gi limits, 6 Pod; Pod khong khai bao se duoc gan mac dinh."

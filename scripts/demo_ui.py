@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""demo_ui.py - Giao dien web cho buoi demo CaaS Nhom 10 (chi dung thu vien chuan cua Python).
+"""demo_ui.py - Giao dien web demo nen tang CaaS (PERSONAL PORTFOLIO - chi dung thu vien chuan Python).
 
 Chay (trong thu muc goc repo):   python scripts\\demo_ui.py        (hoac: py scripts\\demo_ui.py)
 Trinh duyet tu mo http://localhost:8765. Bam nut de chay tung buoc hoac "Chay tat ca".
@@ -39,7 +39,7 @@ def R(name, ok, detail="", cmd=""):
 def step_cluster():
     rc, out = run(["get", "nodes", "-o", "wide"])
     ready = sum(1 for l in out.splitlines() if " Ready" in l)
-    r1 = R("Cụm có 3 node Ready (1 server + 2 agent)", ready == 3, out, "kubectl get nodes -o wide")
+    r1 = R("Cụm có ít nhất 1 node Ready", ready >= 1, out, "kubectl get nodes -o wide")
     rc, out = run(["get", "ns"])
     want = ["team-dev-a", "team-dev-b", "team-dev-c", "team-shared", "kyverno", "monitoring"]
     miss = [n for n in want if n not in out]
@@ -219,7 +219,7 @@ def grafana_pw():
 
 # ---------------- web ----------------
 PAGE = r"""<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Demo CaaS Nhóm 10</title><style>
+<title>Demo CaaS – Personal Portfolio</title><style>
 :root{--teal:#15848b;--teal-d:#0e5f63;--tint:#eaf5f5;--ink:#1f2a33;--soft:#4a5863;--line:#c9dddf;--ok:#1f8a4c;--bad:#c02a2a;--bg:#f6f9f9;--card:#fff}
 @media(prefers-color-scheme:dark){:root{--ink:#e8eef0;--soft:#9fb0b8;--line:#2c4a4d;--bg:#0f1a1c;--card:#16262a;--tint:#173236}}
 *{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -242,7 +242,7 @@ pre{margin:6px 0 0;padding:10px;background:#0f1a1c;color:#d7e7ea;border-radius:8
 code{font:12px Consolas,monospace;color:var(--soft)}.empty{padding:12px 16px;color:var(--soft);font-size:14px}
 .links{display:flex;flex-wrap:wrap;gap:10px;padding:14px 16px}.links a{color:var(--teal)}
 </style></head><body>
-<header><div><h1>Demo nền tảng CaaS – Nhóm 10</h1><p>Quota, RBAC, NetworkPolicy, Admission, cô lập dữ liệu, giám sát</p></div>
+<header><div><h1>Demo nền tảng CaaS – CÁ NHÂN (Personal Portfolio)</h1><p>Quota, RBAC, NetworkPolicy, Admission, cô lập dữ liệu, giám sát</p></div>
 <button id="all">▶ Chạy tất cả</button></header>
 <main><div class="score"><span class="pill" id="sp">PASS: 0</span><span class="pill" id="sf">FAIL: 0</span></div>
 <div id="steps"></div>
@@ -257,7 +257,7 @@ let P=0,F=0;const done={};
 function score(){document.getElementById('sp').textContent='PASS: '+P;document.getElementById('sf').textContent='FAIL: '+F}
 async function load(){const d=await (await fetch('/steps')).json();const box=document.getElementById('steps');
 d.forEach((s,i)=>{const el=document.createElement('div');el.className='card';el.innerHTML=
-`<div class="ch"><div class="num">${i}</div><div class="ct"><b>${E(s.title)}</b><small>Nói với thầy: ${E(s.say)}</small></div><button id="b${i}" onclick="runStep(${i})">Chạy</button></div><div id="r${i}" class="empty">Chưa chạy.</div>`;box.appendChild(el)})}
+`<div class="ch"><div class="num">${i}</div><div class="ct"><b>${E(s.title)}</b><small>${E(s.say)}</small></div><button id="b${i}" onclick="runStep(${i})">Chạy</button></div><div id="r${i}" class="empty">Chưa chạy.</div>`;box.appendChild(el)})}
 async function runStep(i){const b=document.getElementById('b'+i),r=document.getElementById('r'+i);b.disabled=true;b.textContent='Đang chạy...';r.className='empty';r.textContent='Đang chạy, vui lòng đợi...';
 if(done[i]){P-=done[i].p;F-=done[i].f}
 try{const d=await (await fetch('/run?step='+i)).json();let p=0,f=0;r.className='';r.innerHTML=d.map(x=>{const c=x.ok===null?'info':(x.ok?'pass':'fail');if(x.ok===true)p++;if(x.ok===false)f++;
