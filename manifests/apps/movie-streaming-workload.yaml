@@ -1,3 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: movie-streaming-health
+  namespace: team-dev-a
+  labels:
+    app: movie-streaming-web
+    app.kubernetes.io/name: movie-streaming-web
+    app.kubernetes.io/component: web
+data:
+  health.php: |
+    <?php
+    header('Content-Type: application/json');
+    http_response_code(200);
+    echo json_encode([
+        'status' => 'ok',
+        'service' => 'movie-streaming-web',
+        'env' => getenv('APP_ENV') ?: 'production',
+    ]);
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -93,10 +113,17 @@ spec:
           volumeMounts:
             - name: php-tmp
               mountPath: /tmp
+            - name: health-endpoint
+              mountPath: /var/www/html/api
+              readOnly: true
       volumes:
         - name: php-tmp
           emptyDir:
             sizeLimit: 64Mi
+        - name: health-endpoint
+          configMap:
+            name: movie-streaming-health
+            defaultMode: 0444
 ---
 apiVersion: v1
 kind: Service
