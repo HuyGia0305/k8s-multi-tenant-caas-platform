@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: team-b-api
+  namespace: team-dev-b
+  labels:
+    app: team-b-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: team-b-api
+  template:
+    metadata:
+      labels:
+        app: team-b-api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      automountServiceAccountToken: false
+      containers:
+        - name: api
+          image: ghcr.io/team10/caas-team-b-api:v1
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POSTGRES_HOST
+              value: shared-postgres.team-shared.svc.cluster.local
+            - name: POSTGRES_DB
+              value: caas_team_b
+            - name: POSTGRES_USER
+              value: team_b
+            - name: REDIS_HOST
+              value: shared-redis.team-shared.svc.cluster.local
+            - name: REDIS_USER
+              value: team_b
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: team-b-db-auth
+                  key: REDIS_PASSWORD
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: team-b-db-auth
+                  key: POSTGRES_PASSWORD
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: team-b-api
+  namespace: team-dev-b
+  labels:
+    app: team-b-api
+spec:
+  selector:
+    app: team-b-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+    - name: metrics
+      port: 8081
+      targetPort: 8080
