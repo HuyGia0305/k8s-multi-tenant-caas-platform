@@ -1,0 +1,111 @@
+name: Policy-as-Code & Manifest Validation
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KUBECONFORM_VERSION: "v0.8.0"
+  KYVERNO_VERSION: "v1.19.2"
+
+jobs:
+  kubeconform:
+    name: Kubernetes Schema Validation (kubeconform)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            -o /tmp/kubeconform.tar.gz
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+          sudo install -m 0755 /tmp/kubeconform /usr/local/bin/kubeconform
+          rm -f /tmp/kubeconform /tmp/kubeconform.tar.gz
+          kubeconform -v
+
+      - name: Validate Kubernetes manifests
+        run: |
+          set -euo pipefail
+          kubeconform -strict -ignore-missing-schemas -summary -verbose \
+            namespaces/ \
+            manifests/apps/ \
+            security/ \
+            resourcequota-*.yaml \
+            shared-resourcequota.yaml \
+            limitrange-*.yaml \
+            network-policy-*.yaml \
+            networkpolicy-*.yaml \
+            rbac-*.yaml
+
+  kyverno:
+    name: Kyverno Policy-as-Code Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Kyverno CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/kyverno/kyverno/releases/download/${KYVERNO_VERSION}/kyverno-cli_${KYVERNO_VERSION}_linux_x86_64.tar.gz" \
+            -o /tmp/kyverno-cli.tar.gz
+          tar -xzf /tmp/kyverno-cli.tar.gz -C /tmp kyverno
+          sudo install -m 0755 /tmp/kyverno /usr/local/bin/kyverno
+          rm -f /tmp/kyverno /tmp/kyverno-cli.tar.gz
+          kyverno version
+
+      - name: Verify valid tenant workloads PASS Kyverno policies
+        run: |
+          set -euo pipefail
+          for manifest in \
+            manifests/apps/team-a.yaml \
+            manifests/apps/team-b.yaml; do
+            echo "=== Validating compliant workload: ${manifest} ==="
+            kyverno apply kyverno/policies.yaml --resource "${manifest}"
+          done
+
+      - name: Verify non-compliant manifests are REJECTED by Kyverno policies
+        run: |
+          set -euo pipefail
+          for manifest in \
+            examples/admission-root.yaml \
+            examples/admission-latest.yaml \
+            examples/admission-untrusted-registry.yaml; do
+            echo "=== Verifying policy rejection for: ${manifest} ==="
+            set +e
+            output=$(kyverno apply kyverno/policies.yaml --resource "${manifest}" 2>&1)
+            status=$?
+            set -e
+            echo "${output}"
+
+            if [ "${status}" -eq 0 ]; then
+              echo "::error::Expected ${manifest} to be REJECTED by kyverno/policies.yaml, but policy check passed (exit 0)."
+              exit 1
+            fi
+
+            if ! echo "${output}" | grep -Eq "fail: [1-9][0-9]*"; then
+              echo "::error::${manifest} exited non-zero (${status}), but no policy failure (fail: >=1) was detected."
+              exit 1
+            fi
+
+            if ! echo "${output}" | grep -Eq "error: 0"; then
+              echo "::error::${manifest} encountered a policy evaluation error instead of a clean rejection."
+              exit 1
+            fi
+
+            echo "PASS: ${manifest} was properly flagged and rejected by Kyverno."
+          done
