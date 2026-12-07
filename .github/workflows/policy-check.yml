@@ -73,7 +73,8 @@ jobs:
           set -euo pipefail
           for manifest in \
             manifests/apps/team-a.yaml \
-            manifests/apps/team-b.yaml; do
+            manifests/apps/team-b.yaml \
+            manifests/apps/movie-streaming-workload.yaml; do
             echo "=== Validating compliant workload: ${manifest} ==="
             kyverno apply kyverno/policies.yaml --resource "${manifest}"
           done

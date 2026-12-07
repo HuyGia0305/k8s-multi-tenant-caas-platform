@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: movie-streaming-web
+  namespace: team-dev-a
+  labels:
+    app: movie-streaming-web
+    app.kubernetes.io/name: movie-streaming-web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: movie-streaming-platform
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: movie-streaming-web
+  template:
+    metadata:
+      labels:
+        app: movie-streaming-web
+        app.kubernetes.io/name: movie-streaming-web
+        app.kubernetes.io/component: web
+        app.kubernetes.io/part-of: movie-streaming-platform
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        fsGroup: 33
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: php-web
+          image: docker.io/library/php:8.3.14-cli-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - php
+            - -S
+            - 0.0.0.0:8080
+            - -t
+            - /var/www/html
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: APP_ENV
+              value: production
+            - name: DB_HOST
+              value: shared-postgres.team-shared.svc.cluster.local
+            - name: DB_PORT
+              value: "5432"
+            - name: REDIS_HOST
+              value: shared-redis.team-shared.svc.cluster.local
+            - name: REDIS_PORT
+              value: "6379"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          livenessProbe:
+            httpGet:
+              path: /api/health.php
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health.php
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: php-tmp
+              mountPath: /tmp
+      volumes:
+        - name: php-tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: movie-streaming-web
+  namespace: team-dev-a
+  labels:
+    app: movie-streaming-web
+    app.kubernetes.io/name: movie-streaming-web
+    app.kubernetes.io/component: web
+spec:
+  type: ClusterIP
+  selector:
+    app: movie-streaming-web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

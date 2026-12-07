@@ -100,6 +100,7 @@ k8s-multi-tenant-caas-platform/
 │   └── tenants.yaml                 # Khai báo 3 tenant namespaces (PSA restricted) & team-shared
 ├── manifests/
 │   └── apps/                        # Deployment, Service, Postgres init & ServiceMonitor cho các workload
+│       └── movie-streaming-workload.yaml # Workload ứng dụng web PHP chuẩn bảo mật (non-root, probes, quota-compliant)
 ├── kyverno/
 │   ├── policies.yaml                # ClusterPolicy (CEL) kiểm soát image registry, tag, hardening & resources
 │   └── values.yaml                  # Cấu hình Helm cho Kyverno controllers
@@ -116,7 +117,9 @@ k8s-multi-tenant-caas-platform/
 │   ├── measure-latency.ps1          # Script đo kiểm độ trễ API dưới tải cạnh tranh CPU (noisy neighbor)
 │   └── plot-latency.py              # Script vẽ biểu đồ boxplot từ dữ liệu đo kiểm
 ├── evidence/                        # Minh chứng kết quả thực tế (acceptance matrix, transcripts, latency CSVs)
-├── docs/                            # Biểu đồ phân tích hiệu năng (latency-boxplot.png, latency-boxplot-control.png)
+├── docs/                            # Biểu đồ hiệu năng & tài liệu vận hành SRE
+│   ├── INCIDENT_RUNBOOK.md          # Sổ tay xử lý sự cố (Kyverno Admission, NetworkPolicy, Quota/OOMKilled)
+│   └── latency-boxplot.png          # Biểu đồ phân tích độ trễ benchmark (kèm latency-boxplot-control.png)
 ├── limitrange-team-*.yaml           # LimitRange cho từng tenant namespace
 ├── resourcequota-team-*.yaml        # ResourceQuota cho từng tenant namespace
 ├── shared-resourcequota.yaml        # ResourceQuota cho namespace team-shared
@@ -245,7 +248,13 @@ kubectl apply -f kyverno/policies.yaml
 3. **Kiểm tra Policy-as-Code cục bộ / CI:**
    Mỗi `push` và `pull_request` lên nhánh `main` đều tự động kích hoạt workflow [`.github/workflows/policy-check.yml`](.github/workflows/policy-check.yml) để kiểm tra schema Kubernetes bằng `kubeconform` và kiểm chứng luật Kyverno trên cả manifest hợp lệ lẫn manifest vi phạm.
 
-### 5.4. Dọn dẹp tài nguyên cục bộ
+### 5.4. Tài liệu vận hành & Workload tham chiếu
+
+- **Workload mẫu chuẩn sản xuất:** [`manifests/apps/movie-streaming-workload.yaml`](manifests/apps/movie-streaming-workload.yaml) — Deployment + ClusterIP Service cho ứng dụng web PHP trong `team-dev-a` (non-root, `readOnlyRootFilesystem`, HTTP `livenessProbe`/`readinessProbe` tới `/api/health.php`, tuân thủ `kyverno/policies.yaml` và `LimitRange`/`ResourceQuota`).
+- **Sổ tay xử lý sự cố (SRE Runbook):** [`docs/INCIDENT_RUNBOOK.md`](docs/INCIDENT_RUNBOOK.md) — Hướng dẫn chẩn đoán và khắc phục 3 nhóm sự cố thực tế: *Kyverno Admission Rejection*, *Zero-Trust NetworkPolicy Isolation Failure*, và *ResourceQuota / LimitRange Exhaustion (`OOMKilled` / `Pending`)*.
+- **Tài liệu mở rộng:** [`DEVELOPER_ONBOARDING.md`](DEVELOPER_ONBOARDING.md) (hướng dẫn triển khai chi tiết) và [`REPORT.md`](REPORT.md) (phân tích kỹ thuật & giới hạn hệ thống).
+
+### 5.5. Dọn dẹp tài nguyên cục bộ
 
 ```powershell
 # Tạm dừng cụm
